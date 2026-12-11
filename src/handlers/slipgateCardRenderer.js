@@ -1,6 +1,6 @@
 'use strict';
 const { EmbedBuilder } = require('discord.js');
-const { formatLocalTimes } = require('../utils/localTime');
+const { formatLocalTimes, formatDualTimestamps } = require('../utils/localTime');
 const {
   number,
   matchState,
@@ -100,15 +100,14 @@ function footer(s) {
   const confirmed = s.finalConfirmed === true && matchState(s) === 'FINAL';
   const reportedFetch = number(confirmed ? s.finalCheckedAt : s.fetchedAt);
   const fetched = reportedFetch;
-  const time = Number.isFinite(updated)
-    ? `source ${formatLocalTimes(updated)}`
-    : 'source time unavailable';
-  const checked =
-    fetched !== null && Math.abs(fetched) <= 8640000000000000
-      ? ` · ${confirmed ? 'confirmed' : reportedFetch === null ? 'checked' : 'fetched'} ${formatLocalTimes(fetched)}`
-      : '';
   const warning = freshnessWarning(s);
-  return `${warning ? `${warning} · ` : ''}Slipgate · ${time}${checked}`;
+  const prefix = warning ? `${warning} · ` : '';
+  if (!Number.isFinite(updated)) return `${prefix}Slipgate · source time unavailable`;
+  if (fetched !== null && Math.abs(fetched) <= 8640000000000000) {
+    const label = confirmed ? 'conf' : reportedFetch === null ? 'chk' : 'fetched';
+    return `${prefix}Slipgate · ${formatDualTimestamps(updated, fetched, label)}`;
+  }
+  return `${prefix}Slipgate · src ${formatLocalTimes(updated)}`;
 }
 function renderSlipgateCard(s, _now = Date.now()) {
   const phase = matchState(s);

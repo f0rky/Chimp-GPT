@@ -340,10 +340,7 @@ test('footer differentiates delayed source from failed or rate-limited refresh w
   ]) {
     const c = card(match({ stale: true, staleReason: reason }));
     assert.match(c.footer.text, expected);
-    assert.match(
-      c.footer.text,
-      /source 14 Nov 2026, 11:00 am Sydney · 14 Nov 2026, 1:00 pm NZ · fetched 14 Nov 2026, 11:00 am Sydney · 14 Nov 2026, 1:00 pm NZ/
-    );
+    assert.match(c.footer.text, /14 Nov src 11:00am→11:00am Syd \/ 1:00pm→1:00pm Auck/);
   }
   for (const fetchedAt of [NaN, Infinity, 1e99])
     assert.doesNotThrow(() => card(match({ fetchedAt, sourceUpdatedAt: 'invalid' })));
