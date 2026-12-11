@@ -53,8 +53,8 @@ test('Red and Blue use stacked fields separated by VS; prediction stays above an
     [false, false, false, false]
   );
   assert.match(c.description, /LIVE[\s\S]*Live win chance/);
-  assert.match(c.fields[0].name, /🔴 \*\*Red \(2\).*6R/);
-  assert.match(c.fields[2].name, /🔵 \*\*Blue \(1\).*7R/);
+  assert.match(c.fields[0].name, /🔴 \*\*Red.*Rounds won 6/);
+  assert.match(c.fields[2].name, /🔵 \*\*Blue.*Rounds won 7/);
   assert.match(c.fields[0].value, /High[\s\S]*Low/);
   assert.match(c.fields[2].value, /Blue/);
   assert.match(c.fields[3].name, /👀 \*\*Spectators/);
@@ -94,7 +94,7 @@ test('warmup with carried-over 6–7, round 13 and K/D shows only roster and mat
   assert.match(output, /match has not started/i);
   assert.doesNotMatch(output, /K\/D|Round 13|6 – 7|02:05|alive|dead|score/i);
   assert.match(output, /High/);
-  assert.match(output, /Red \(2\)/);
+  assert.match(output, /🔴 \*\*Red\*\*/);
   assert.doesNotMatch(output, clutter);
   let calls = 0;
   const text = await analysis.analyze(s, {
@@ -114,15 +114,15 @@ test('live card has readable map/mode, compact clock, sorted aligned scores and 
   assert.match(c.description, /^\*\*LIVE/);
   assert.match(c.description, /campgrounds · Clan Arena/);
   assert.match(c.description, /Round 13 · 02:05/);
-  assert.match(renderText(c), /Red \(2\) · 6R/);
-  assert.match(renderText(c), /Blue \(1\) · 7R/);
+  assert.match(renderText(c), /Red · Rounds won 6/);
+  assert.match(renderText(c), /Blue · Rounds won 7/);
   assert.ok(renderText(c).indexOf('Red') < renderText(c).indexOf('Blue'));
   assert.ok(renderText(c).indexOf('High') < renderText(c).indexOf('Low'));
   assert.match(renderText(c), /S\s+K\/D/);
   assert.match(renderText(c), /Low\s+0\s+0\/2/);
   assert.match(renderText(c), /🟢 High/);
   assert.match(renderText(c), /💀 Low/);
-  assert.match(renderText(c), /Spectators \(1\)\*\*\n```\nWatcher\n```/);
+  assert.match(renderText(c), /Spectators\*\*\n```\nWatcher\n```/);
   assert.doesNotMatch(JSON.stringify(c), clutter);
   for (const block of renderText(c).matchAll(/```\n([\s\S]*?)\n```/g))
     for (const line of block[1].split('\n')) assert.ok([...line].length <= 42, line);
@@ -138,7 +138,7 @@ test('authoritative zero scores stay live, missing optional fields stay omitted 
   });
   const c = card(s);
   assert.match(c.description, /LIVE/);
-  assert.match(renderText(c), /Red \(1\) · 0R/);
+  assert.match(renderText(c), /Red · Rounds won 0/);
   assert.doesNotMatch(c.description, /Blue.*· 0|\bRound\b|elapsed|warmup|unavailable/i);
   assert.match(renderText(c), /Zero\s+0\s+0\/—/);
   assert.match(analysis.factual(s), /Red 0/);
@@ -214,7 +214,7 @@ test('unassigned players keep their reported identity and never become inferred 
       ],
     })
   );
-  assert.match(renderText(c), /Unassigned \(2\)/);
+  assert.match(renderText(c), /Unassigned/);
   assert.doesNotMatch(renderText(c), /\*\*Red|\*\*Blue|Spectators/);
 });
 
@@ -259,8 +259,8 @@ test('long rosters preserve all population counts and honest omissions within Di
     (c.fields || []).reduce((n, f) => n + f.name.length + f.value.length, 0);
   assert.ok(length <= 6000);
   for (const team of ['Red', 'Blue', 'Spectators'])
-    assert.match(renderText(c), new RegExp(`${team} \\(21\\)`));
-  assert.match(renderText(c), /Unassigned \(42\)/);
+    assert.match(renderText(c), new RegExp(`${team}`));
+  assert.match(renderText(c), /Unassigned/);
   for (const block of renderText(c).matchAll(/```\n([\s\S]*?)\n```/g))
     for (const line of block[1].split('\n')) assert.ok([...line].length <= 42, line);
   const shown = [...renderText(c).matchAll(/^.*(?:long|Anonymous).*$/gm)].length;

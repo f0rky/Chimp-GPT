@@ -152,7 +152,7 @@ test('confirmed result has distinct final title, winner, scoreline, duration, en
     visible = text(c);
   assert.match(c.title, /🏁.*FINAL.*RESULTS/);
   assert.equal(c.color, 0xf1c40f);
-  assert.match(c.description, /\*\*FINAL\*\*/);
+  assert.match(c.description, /\*\*FINAL/);
   assert.match(c.description, /Blue wins/);
   assert.match(c.description, /🔴 \*\*4\*\*.*\*\*10\*\* 🔵 rounds won/);
   assert.match(visible, /Duration.*10:42/);

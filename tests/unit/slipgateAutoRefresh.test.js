@@ -762,7 +762,7 @@ test('real implicit command, client, ratings and tracker feed successive edits t
   assert.equal(sent.length, 1);
   assert.equal(posts, 1);
   assert.equal(models, 0);
-  assert.match(embedText(edits.at(-1).embeds[0].toJSON()), /Red \(1\) · 2R/);
+  assert.match(embedText(edits.at(-1).embeds[0].toJSON()), /Red · Rounds won 2/);
   await command.execute(message, ['stop']);
   assert.match(edits.at(-1).content, /Auto-refresh stopped/);
   assert.match(replies.at(-1), /Stopped/);

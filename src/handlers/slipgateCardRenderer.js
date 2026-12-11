@@ -133,7 +133,7 @@ function renderSlipgateCard(s, _now = Date.now()) {
   const status = s.stale
     ? `**STALE · last reported ${phase}**`
     : final
-      ? '**FINAL** · 🏁 **MATCH RESULTS**'
+      ? `**FINAL${teamSize}** · 🏁 **MATCH RESULTS**`
       : `**${phase}${teamSize}**`;
   const context = [
     s.map ? clean(s.map, 64) : null,
@@ -266,7 +266,7 @@ function renderSlipgateCard(s, _now = Date.now()) {
       competitive && [1, 2].includes(group.team)
         ? number(group.team === 1 ? s.scoreRed : s.scoreBlue)
         : null;
-    const heading = `${TEAM_ICON[group.team]} **${TEAM[group.team]} (${group.players.length})${headingScore !== null ? ` · ${numeric(headingScore)}R` : ''}**`;
+    const heading = `${TEAM_ICON[group.team]} **${TEAM[group.team]}${headingScore !== null ? ` · Rounds won ${numeric(headingScore)}` : ''}**`;
     const header =
       namesOnly || (!hasScore && !hasKD && !hasElo)
         ? ''
