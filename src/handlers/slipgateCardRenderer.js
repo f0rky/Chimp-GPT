@@ -1,6 +1,6 @@
 'use strict';
 const { EmbedBuilder } = require('discord.js');
-const { formatLocalTimes, formatDualTimestamps } = require('../utils/localTime');
+const { formatLocalTimes } = require('../utils/localTime');
 const {
   number,
   matchState,
@@ -97,17 +97,10 @@ function finalSummary(s, players) {
 }
 function footer(s) {
   const updated = typeof s.sourceUpdatedAt === 'string' ? Date.parse(s.sourceUpdatedAt) : NaN;
-  const confirmed = s.finalConfirmed === true && matchState(s) === 'FINAL';
-  const reportedFetch = number(confirmed ? s.finalCheckedAt : s.fetchedAt);
-  const fetched = reportedFetch;
   const warning = freshnessWarning(s);
   const prefix = warning ? `${warning} · ` : '';
   if (!Number.isFinite(updated)) return `${prefix}Slipgate · source time unavailable`;
-  if (fetched !== null && Math.abs(fetched) <= 8640000000000000) {
-    const label = confirmed ? 'conf' : reportedFetch === null ? 'chk' : 'fetched';
-    return `${prefix}Slipgate · ${formatDualTimestamps(updated, fetched, label)}`;
-  }
-  return `${prefix}Slipgate · src ${formatLocalTimes(updated)}`;
+  return `${prefix}Slipgate · ${formatLocalTimes(updated)}`;
 }
 function renderSlipgateCard(s, _now = Date.now()) {
   const phase = matchState(s);
@@ -151,16 +144,7 @@ function renderSlipgateCard(s, _now = Date.now()) {
       ? `Last observed time: ${clock}`
       : null
     : [activeRound ? `Round ${s.round}` : null, clock].filter(Boolean).join(' · ');
-  const localFreshness = [
-    Number.isFinite(s.localCheckedAt)
-      ? `Last checked: <t:${Math.floor(s.localCheckedAt / 1000)}:R>`
-      : null,
-    Number.isFinite(s.localChangedAt)
-      ? `Last changed: <t:${Math.floor(s.localChangedAt / 1000)}:R>`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const localFreshness = '';
   const prediction = s.prediction;
   const predictionAllowed =
     !s.stale &&
@@ -314,7 +298,11 @@ function renderSlipgateCard(s, _now = Date.now()) {
       s.stale || (final && (!confirmed || s.finalAborted)) ? 0xb08030 : final ? 0xf1c40f : 0x527a3b
     )
     .setTitle(`${final ? '🏁 FINAL MATCH RESULTS · ' : ''}${clean(s.name || s.address, 120)}`)
-    .setURL(`https://slipgate.gg/servers/${encodeURIComponent(s.address || '')}`)
+    .setURL(
+      s.matchGuid
+        ? `https://slipgate.gg/matches/${encodeURIComponent(s.matchGuid)}`
+        : `https://slipgate.gg/servers/${encodeURIComponent(s.address || '')}`
+    )
     .setDescription(
       `${intro}${legend}${localFreshness ? `\n${localFreshness}` : ''}${rosterFields.length ? '' : '\n\nNo player roster reported.'}`
     )

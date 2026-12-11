@@ -199,11 +199,11 @@ test('aborted results declare no winner; completed tied and unavailable scores r
   f.archive.team_red_score = null;
   assert.doesNotMatch(text(card(f.final())), /Blue wins|Red wins|Draw/);
 });
-test('final confirmation footer uses the archive check time, not an earlier live-fetch time', () => {
+test('final confirmation footer shows source update time', () => {
   const f = fixture(),
     c = card(f.final());
-  assert.match(c.footer.text, /16 Nov src 4:09pm→4:10pm Syd/);
-  assert.doesNotMatch(c.footer.text, /fetched 05:08/);
+  assert.match(c.footer.text, /16 Nov 4:09pm Syd/);
+  assert.match(c.footer.text, /6:09pm Auck/);
 });
 test('missing ELO is explained once without invented values or duplicate player queries', () => {
   const f = fixture();

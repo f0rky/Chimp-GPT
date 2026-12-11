@@ -62,7 +62,7 @@ test('Red and Blue use stacked fields separated by VS; prediction stays above an
   assert.equal(c.fields[3].inline, false);
 });
 const clutter =
-  /damage|accuracy|\bdmg\b|ladder|guid-1|hidden-guid|archive404|provisional|winner unknown|quality|connStatus/i;
+  /damage|accuracy|\bdmg\b|ladder|hidden-guid|archive404|provisional|winner unknown|quality|connStatus/i;
 
 test('scoreboard uses team/spectator emoji and live-only aligned player status emoji', () => {
   const live = renderText(card(match()));
@@ -237,7 +237,7 @@ test('private names, Quake colors, bidi controls, fences, markdown and mentions 
     6
   );
   assert.doesNotMatch(c.title, /`|\*\*/);
-  assert.equal(c.url, 'https://slipgate.gg/servers/oce%3A27960');
+  assert.equal(c.url, 'https://slipgate.gg/matches/guid-1');
 });
 
 test('long rosters preserve all population counts and honest omissions within Discord and mobile limits', () => {
@@ -340,7 +340,7 @@ test('footer differentiates delayed source from failed or rate-limited refresh w
   ]) {
     const c = card(match({ stale: true, staleReason: reason }));
     assert.match(c.footer.text, expected);
-    assert.match(c.footer.text, /14 Nov src 11:00am→11:00am Syd \/ 1:00pm→1:00pm Auck/);
+    assert.match(c.footer.text, /14 Nov 11:00am Syd \/ 1:00pm Auck/);
   }
   for (const fetchedAt of [NaN, Infinity, 1e99])
     assert.doesNotThrow(() => card(match({ fetchedAt, sourceUpdatedAt: 'invalid' })));

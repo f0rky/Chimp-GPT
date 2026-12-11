@@ -150,12 +150,9 @@ test('explicit snapshot prefix dispatch produces scoreboard and assessment; repe
   const payload = f.replies[0];
   assert.equal(payload.embeds.length, 1);
   assert.match(payload.content, /Red 0/);
-  assert.equal(payload.embeds[0].toJSON().url, 'https://slipgate.gg/servers/oce%3A27960');
+  assert.equal(payload.embeds[0].toJSON().url, 'https://slipgate.gg/matches/guid-1');
   assert.match(payload.embeds[0].toJSON().description, /LIVE/);
-  assert.doesNotMatch(
-    JSON.stringify(payload.embeds[0].toJSON()),
-    /guid-1|damage|ladder|archive404/
-  );
+  assert.doesNotMatch(JSON.stringify(payload.embeds[0].toJSON()), /damage|ladder|archive404/);
   assert.deepEqual(payload.allowedMentions, { parse: [] });
 });
 test('watch controls require real member permissions or configured owner; no flags on message can grant access', async () => {

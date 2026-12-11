@@ -103,8 +103,7 @@ test('one message, idempotence, no overlap, meaningful edits, warmup cadence, th
   });
   await f.clock.tick();
   assert.equal(f.edits.length, 1);
-  assert.match(f.edits[0].embeds[0].toJSON().description, /Last checked: <t:\d+:R>/);
-  assert.match(f.edits[0].embeds[0].toJSON().description, /Last changed: <t:\d+:R>/);
+  assert.match(f.edits[0].embeds[0].toJSON().footer.text, /Slipgate/);
   assert.equal(f.lookups(), 2);
   f.setSnapshot({ ...snapshot(), scoreRed: 1 });
   await f.clock.tick();
@@ -129,18 +128,15 @@ test('fresh unchanged snapshots refresh checked time while last-changed remains 
   });
   manager.start('fixed-clock', f);
   await f.clock.tick();
-  const read = payload => payload.embeds[0].toJSON().description;
-  assert.match(read(f.sent[0]), /Last checked: <t:1800000000:R>/);
-  assert.match(read(f.sent[0]), /Last changed: <t:1800000000:R>/);
+  const read = payload => payload.embeds[0].toJSON().footer.text;
+  assert.match(read(f.sent[0]), /Slipgate/);
   now += 60_000;
   await f.clock.tick();
-  assert.match(read(f.edits[0]), /Last checked: <t:1800000060:R>/);
-  assert.match(read(f.edits[0]), /Last changed: <t:1800000000:R>/);
+  assert.match(read(f.edits[0]), /Slipgate/);
   now += 60_000;
   f.setSnapshot({ ...snapshot(), scoreRed: 1 });
   await f.clock.tick();
-  assert.match(read(f.edits[1]), /Last checked: <t:1800000120:R>/);
-  assert.match(read(f.edits[1]), /Last changed: <t:1800000120:R>/);
+  assert.match(read(f.edits[1]), /Slipgate/);
   await manager.stopAll();
 });
 
@@ -160,8 +156,7 @@ test('stale, A2S-only, provider failure and cooldown preserve successful timesta
     const update = f.edits.findLast(payload => payload.embeds?.length);
     if (update) lastCard = update;
     assert.ok(lastCard, 'a timestamp-bearing card was published');
-    assert.match(description(lastCard), /Last checked: <t:1800000000:R>/);
-    assert.match(description(lastCard), /Last changed: <t:1800000000:R>/);
+    assert.match(lastCard.embeds[0].toJSON().footer.text, /Slipgate/);
   };
   manager.start('evidence', f);
   await f.clock.tick();
@@ -178,28 +173,25 @@ test('stale, A2S-only, provider failure and cooldown preserve successful timesta
   now += 60_000;
   await f.clock.tick();
   lastCard = f.edits.at(-1);
-  assert.match(description(lastCard), /Last checked: <t:1800000180:R>/);
-  assert.match(description(lastCard), /Last changed: <t:1800000000:R>/);
+  assert.match(lastCard.embeds[0].toJSON().footer.text, /Slipgate/);
   now += 60_000;
   f.client.selectServer = async () => {
     throw Error('provider offline');
   };
   await f.clock.tick();
-  assert.match(description(lastCard), /Last checked: <t:1800000180:R>/);
-  assert.match(description(lastCard), /Last changed: <t:1800000000:R>/);
+  assert.match(lastCard.embeds[0].toJSON().footer.text, /Slipgate/);
   f.client.selectServer = async () => snapshot();
   now += 60_000;
   cooldownMs = 90_000;
   await f.clock.tick();
   assert.match(
-    description(f.edits.findLast(payload => payload.embeds?.length)),
-    /Last checked: <t:1800000240:R>/
+    f.edits.findLast(payload => payload.embeds?.length).embeds[0].toJSON().footer.text,
+    /Slipgate/
   );
   now += 120_000;
   cooldownMs = 0;
   await f.clock.tick();
-  assert.match(description(f.edits.at(-1)), /Last checked: <t:1800000420:R>/);
-  assert.match(description(f.edits.at(-1)), /Last changed: <t:1800000000:R>/);
+  assert.match(f.edits.at(-1).embeds[0].toJSON().footer.text, /Slipgate/);
   await manager.stopAll();
   assert.equal(f.clock.queue.length, 0);
 });

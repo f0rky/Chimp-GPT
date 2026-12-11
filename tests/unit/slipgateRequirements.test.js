@@ -77,8 +77,8 @@ test('archive list uses the published matches server query', async () => {
 
 test('card has trusted link, prominent state and neutralizes Discord syntax without diagnostics', () => {
   const card = renderSlipgateCard(snapshot()).toJSON();
-  assert.equal(card.url, 'https://slipgate.gg/servers/oce%3A27960');
-  assert.doesNotMatch(JSON.stringify(card), /guid-1|ladder|damage|archive404/);
+  assert.equal(card.url, 'https://slipgate.gg/matches/guid-1');
+  assert.doesNotMatch(JSON.stringify(card), /ladder|damage|archive404/);
   assert.match(JSON.stringify(card), /LIVE/);
   assert.equal(JSON.stringify(card).includes('<@'), false);
   assert.match(embedText(card), /0\/—/);
@@ -158,7 +158,7 @@ test('scoreboard Discord snapshot includes all product fields with separated pri
   const card = renderSlipgateCard(s, 0).toJSON();
   assert.equal(card.color, 0x527a3b);
   assert.equal(card.title, 'Arena');
-  assert.equal(card.url, 'https://slipgate.gg/servers/oce%3A27960');
+  assert.equal(card.url, 'https://slipgate.gg/matches/guid-1');
   assert.match(card.description, /LIVE/);
   assert.match(embedText(card), /Red \(1\) · 0/);
   assert.match(embedText(card), /S\s+K\/D/);
