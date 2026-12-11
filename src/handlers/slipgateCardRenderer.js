@@ -97,10 +97,13 @@ function finalSummary(s, players) {
 }
 function footer(s) {
   const updated = typeof s.sourceUpdatedAt === 'string' ? Date.parse(s.sourceUpdatedAt) : NaN;
+  const fetched =
+    typeof s.fetchedAt === 'number' && Number.isFinite(s.fetchedAt) ? s.fetchedAt : NaN;
   const warning = freshnessWarning(s);
   const prefix = warning ? `${warning} · ` : '';
-  if (!Number.isFinite(updated)) return `${prefix}Slipgate · source time unavailable`;
-  return `${prefix}Slipgate · ${formatLocalTimes(updated)}`;
+  if (Number.isFinite(updated)) return `${prefix}Slipgate · ${formatLocalTimes(updated)}`;
+  if (Number.isFinite(fetched)) return `${prefix}Slipgate · ${formatLocalTimes(fetched)}`;
+  return `${prefix}Slipgate · source time unavailable`;
 }
 function renderSlipgateCard(s, _now = Date.now()) {
   const phase = matchState(s);
@@ -198,7 +201,7 @@ function renderSlipgateCard(s, _now = Date.now()) {
         ? 'Match state unavailable.'
         : null,
     s.quality?.a2sOnly && phase !== 'WARMUP' && phase !== 'UNKNOWN'
-      ? 'Scoreboard detail unavailable.'
+      ? '⚠️ Limited server data — player details not available.'
       : null,
     context,
     progress,
@@ -307,7 +310,7 @@ function renderSlipgateCard(s, _now = Date.now()) {
         : `https://slipgate.gg/servers/${encodeURIComponent(s.address || '')}`
     )
     .setDescription(
-      `${intro}${legend}${localFreshness ? `\n${localFreshness}` : ''}${rosterFields.length ? '' : '\n\nNo player roster reported.'}`
+      `${intro}${legend}${localFreshness ? `\n${localFreshness}` : ''}${rosterFields.length ? '' : '\n\nNo players connected.'}`
     )
     .addFields(rosterFields)
     .setFooter({ text: footer(s) });
