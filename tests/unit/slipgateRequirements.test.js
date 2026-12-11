@@ -160,7 +160,7 @@ test('scoreboard Discord snapshot includes all product fields with separated pri
   assert.equal(card.title, 'Arena');
   assert.equal(card.url, 'https://slipgate.gg/matches/guid-1');
   assert.match(card.description, /LIVE/);
-  assert.match(embedText(card), /Red \(1\) · 0/);
+  assert.match(embedText(card), /Red \(1\) · 0R/);
   assert.match(embedText(card), /S\s+K\/D/);
   assert.match(embedText(card), /Alpha\s+0\s+0\/2/);
   assert.match(embedText(card), /Bravo\s+2\s+2\/0/);

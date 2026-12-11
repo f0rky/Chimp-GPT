@@ -342,7 +342,7 @@ test('watch renders warmup to live to final using reported state, without model 
   await f.clock.tick();
   c = f.edits.at(-1).embeds[0].toJSON();
   assert.match(embedText(c), /LIVE/);
-  assert.match(embedText(c), /Red \(1\) · 6/);
+  assert.match(embedText(c), /Red \(1\) · 6R/);
   assert.match(embedText(c), /Round 13/);
   assert.match(embedText(c), /15\/7/);
   f.s.state = 'final';

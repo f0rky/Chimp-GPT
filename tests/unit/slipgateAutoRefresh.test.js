@@ -762,7 +762,7 @@ test('real implicit command, client, ratings and tracker feed successive edits t
   assert.equal(sent.length, 1);
   assert.equal(posts, 1);
   assert.equal(models, 0);
-  assert.match(embedText(edits.at(-1).embeds[0].toJSON()), /Red \(1\) · 2/);
+  assert.match(embedText(edits.at(-1).embeds[0].toJSON()), /Red \(1\) · 2R/);
   await command.execute(message, ['stop']);
   assert.match(edits.at(-1).content, /Auto-refresh stopped/);
   assert.match(replies.at(-1), /Stopped/);
@@ -879,7 +879,7 @@ test('prediction card shows valid live chance and fair pre-match chance, suppres
   let text = renderSlipgateCard(s).toJSON().description;
   assert.match(text, /Live win chance.*Red 69%.*Blue 31%/);
   assert.match(text, /Pre-match.*Red 50%.*Blue 50%/);
-  assert.match(text, /fairness/i);
+  assert.match(text, /team balance/i);
   assert.doesNotMatch(text, /Secret|7656119|2000/);
   for (const bad of [
     { ...s.prediction, probs: { red: 1.2, blue: -0.2 } },

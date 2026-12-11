@@ -86,7 +86,7 @@ function finalSummary(s, players) {
   const tied = leaders.filter(p => p.score === best);
   return [
     winner,
-    scoreKnown ? `🔴 Red **${numeric(red)}** — **${numeric(blue)}** Blue 🔵` : null,
+    scoreKnown ? `🔴 **${numeric(red)}** — **${numeric(blue)}** 🔵 rounds won` : null,
     duration ? `⏱ Duration: **${duration}**` : null,
     Number.isFinite(end) ? `🕒 Ended: ${formatLocalTimes(end)}` : null,
     s.finalRated === true ? 'Rated match' : s.finalRated === false ? 'Unrated match' : null,
@@ -127,11 +127,14 @@ function renderSlipgateCard(s, _now = Date.now()) {
           [1, 2].includes(g.team) &&
           number(g.team === 1 ? s.scoreRed : s.scoreBlue) !== null)
     );
+  const redCount = players.filter(p => p.team === 1 && !p.private).length;
+  const blueCount = players.filter(p => p.team === 2 && !p.private).length;
+  const teamSize = competitive && redCount > 0 && blueCount > 0 ? ` ${redCount}v${blueCount}` : '';
   const status = s.stale
     ? `**STALE · last reported ${phase}**`
     : final
       ? '**FINAL** · 🏁 **MATCH RESULTS**'
-      : `**${phase}**`;
+      : `**${phase}${teamSize}**`;
   const context = [
     s.map ? clean(s.map, 64) : null,
     modeLabel(s.gameType) || (s.gameType ? clean(s.gameType, 32) : null),
@@ -181,7 +184,7 @@ function renderSlipgateCard(s, _now = Date.now()) {
     ? [
         `🏁 First to ${prediction.roundlimit} · CA ${prediction.rating_set === 'B' ? 'Modified' : 'Standard'} (${prediction.rating_set})`,
         `🎯 Live win chance${prediction.conditioned ? ' (score-conditioned)' : ' (ratings only)'} · Red ${pct(prediction.probs.red)} / Blue ${pct(prediction.probs.blue)}`,
-        `⚖️ Pre-match · Red ${pct(prediction.prior.red)} / Blue ${pct(prediction.prior.blue)} · provider fairness ${pct(prediction.fairness)}`,
+        `⚖️ Pre-match · Red ${pct(prediction.prior.red)} / Blue ${pct(prediction.prior.blue)} · team balance ${pct(prediction.fairness)}`,
       ]
     : [];
   const intro = [
@@ -263,7 +266,7 @@ function renderSlipgateCard(s, _now = Date.now()) {
       competitive && [1, 2].includes(group.team)
         ? number(group.team === 1 ? s.scoreRed : s.scoreBlue)
         : null;
-    const heading = `${TEAM_ICON[group.team]} **${TEAM[group.team]} (${group.players.length})${headingScore !== null ? ` · ${numeric(headingScore)}` : ''}**`;
+    const heading = `${TEAM_ICON[group.team]} **${TEAM[group.team]} (${group.players.length})${headingScore !== null ? ` · ${numeric(headingScore)}R` : ''}**`;
     const header =
       namesOnly || (!hasScore && !hasKD && !hasElo)
         ? ''

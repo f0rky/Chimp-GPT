@@ -53,8 +53,8 @@ test('Red and Blue use stacked fields separated by VS; prediction stays above an
     [false, false, false, false]
   );
   assert.match(c.description, /LIVE[\s\S]*Live win chance/);
-  assert.match(c.fields[0].name, /🔴 \*\*Red \(2\).*6/);
-  assert.match(c.fields[2].name, /🔵 \*\*Blue \(1\).*7/);
+  assert.match(c.fields[0].name, /🔴 \*\*Red \(2\).*6R/);
+  assert.match(c.fields[2].name, /🔵 \*\*Blue \(1\).*7R/);
   assert.match(c.fields[0].value, /High[\s\S]*Low/);
   assert.match(c.fields[2].value, /Blue/);
   assert.match(c.fields[3].name, /👀 \*\*Spectators/);
@@ -114,8 +114,8 @@ test('live card has readable map/mode, compact clock, sorted aligned scores and 
   assert.match(c.description, /^\*\*LIVE/);
   assert.match(c.description, /campgrounds · Clan Arena/);
   assert.match(c.description, /Round 13 · 02:05/);
-  assert.match(renderText(c), /Red \(2\) · 6/);
-  assert.match(renderText(c), /Blue \(1\) · 7/);
+  assert.match(renderText(c), /Red \(2\) · 6R/);
+  assert.match(renderText(c), /Blue \(1\) · 7R/);
   assert.ok(renderText(c).indexOf('Red') < renderText(c).indexOf('Blue'));
   assert.ok(renderText(c).indexOf('High') < renderText(c).indexOf('Low'));
   assert.match(renderText(c), /S\s+K\/D/);
@@ -138,7 +138,7 @@ test('authoritative zero scores stay live, missing optional fields stay omitted 
   });
   const c = card(s);
   assert.match(c.description, /LIVE/);
-  assert.match(renderText(c), /Red \(1\) · 0/);
+  assert.match(renderText(c), /Red \(1\) · 0R/);
   assert.doesNotMatch(c.description, /Blue.*· 0|\bRound\b|elapsed|warmup|unavailable/i);
   assert.match(renderText(c), /Zero\s+0\s+0\/—/);
   assert.match(analysis.factual(s), /Red 0/);
