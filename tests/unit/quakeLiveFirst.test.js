@@ -162,7 +162,7 @@ test('maintenance stays single-flight while fresh polls continue', async () => {
     }
     assert.equal(f.reads(), 4);
     assert.equal(calls, 1);
-    assert.match(f.cards[0].body.embeds[0].toJSON().fields[0].name, /· 3/);
+    assert.match(f.cards[0].body.embeds[0].toJSON().fields[0].name, /Red · Rounds won 3\*\*$/);
   } finally {
     gate.resolve();
     await first;
