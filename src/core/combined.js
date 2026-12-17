@@ -77,9 +77,9 @@ async function startCombinedApp() {
         [path.join(__dirname, '../../tests/regressionRunner.js')],
         {
           stdio: 'inherit',
-          // The regression runner supplies its own dummy configuration. Do not
-          // forward .env values, provider keys, or runtime preload options to it.
-          env: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR },
+          // The runner creates its own private scratch directory and supplies test
+          // configuration. Do not inherit host credentials or runtime options.
+          env: {},
         }
       );
       if (result.error) throw result.error;

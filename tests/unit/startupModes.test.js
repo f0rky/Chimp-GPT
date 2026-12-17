@@ -29,12 +29,16 @@ function load(file, dependencies, runtime) {
   return module.exports;
 }
 
-function launch(args, { live = false, testStatus = 0, finishBot = async () => {} } = {}) {
+function launch(
+  args,
+  { live = false, testStatus = 0, finishBot = async () => {}, hostEnv = {}, hostExecArgv = [] } = {}
+) {
   const events = [];
   const runtime = Object.assign(new EventEmitter(), {
     argv: ['node', 'combined.js', ...args],
-    env: { PATH: '/test/bin' },
+    env: { ...hostEnv },
     execPath: '/test/node',
+    execArgv: hostExecArgv,
     exit(code) {
       events.push(`exit:${code}`);
     },
@@ -48,10 +52,9 @@ function launch(args, { live = false, testStatus = 0, finishBot = async () => {}
     'node:child_process': {
       spawnSync(executable, argv, options) {
         assert.equal(executable, runtime.execPath);
-        assert.equal(argv[0], path.join(root, 'tests/regressionRunner.js'));
+        assert.deepEqual(Array.from(argv), [path.join(root, 'tests/regressionRunner.js')]);
         assert.equal(options.stdio, 'inherit');
-        assert.equal(options.env.DISCORD_TOKEN, undefined);
-        assert.equal(options.env.OPENAI_API_KEY, undefined);
+        assert.deepEqual(Object.keys(options.env), []);
         events.push('tests');
         return { status: testStatus };
       },
@@ -119,6 +122,15 @@ test('test mode takes precedence over component flags and reports runner failure
   for (const status of [0, 1]) {
     const { app, events, runtime } = launch(['--mode', 'test', '--bot-only', '--demo'], {
       testStatus: status,
+      hostEnv: {
+        PATH: '/host/bin',
+        TMPDIR: '/host/tmp',
+        DISCORD_TOKEN: 'dummy-discord-credential',
+        OPENAI_API_KEY: 'dummy-openai-credential',
+        NODE_OPTIONS: '--require /host/preload.js',
+        DOTENV_CONFIG_PATH: '/host/config',
+      },
+      hostExecArgv: ['--require', '/host/preload.js'],
     });
     await app.startCombinedApp();
     assert.deepEqual(events, ['tests']);
