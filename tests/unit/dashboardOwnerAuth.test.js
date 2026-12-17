@@ -756,7 +756,7 @@ test('run-tests reports diagnostics as unavailable (501) after auth instead of c
 
 // ─── statusServer mount ──────────────────────────────────────────────────────
 
-async function startStatusServer(envOverrides = {}) {
+async function startStatusServer(envOverrides = {}, { demoMode = false } = {}) {
   const realExpress = require('express');
   const env = makeEnv(envOverrides);
   for (const [key, value] of Object.entries(envOverrides)) {
@@ -768,11 +768,12 @@ async function startStatusServer(envOverrides = {}) {
   let capturedApp = null;
   const fakeExpress = Object.assign((...args) => {
     const app = realExpress(...args);
-    app.listen = (_port, callback) => {
+    app.listen = (_port, host) => {
       capturedApp = app;
       const server = new (require('node:events').EventEmitter)();
       server.close = done => done && done();
-      setImmediate(callback);
+      if (demoMode) assert.equal(host, '127.0.0.1');
+      setImmediate(() => server.emit('listening'));
       return server;
     };
     return app;
@@ -812,16 +813,51 @@ async function startStatusServer(envOverrides = {}) {
       checkBotHealth: async () => ({}),
     },
   };
+  if (demoMode) {
+    for (const key of [
+      'src/core/configValidator',
+      'src/core/statsStorage',
+      'src/core/functionResults',
+      'src/web/performanceHistory',
+      'src/utils/maliciousUserManager',
+      'src/conversation/conversationManagerSelector',
+      'src/commands/statusReport',
+      'src/core/getBotVersion',
+    ])
+      delete stubs[key];
+  }
   const loader = createLoader({
     env,
     stubs,
-    isolated: ['src/web/statusServer', ...ROUTE_MODULES],
+    isolated: [
+      'src/web/statusServer',
+      'src/utils/demoDataGenerator',
+      'src/core/getBotVersion',
+      ...ROUTE_MODULES,
+    ],
   });
   const statusServer = loader.load('src/web/statusServer');
-  await statusServer.initStatusServer();
+  await statusServer.initStatusServer({ demoMode });
   assert.ok(capturedApp, 'status server app was not captured');
   return { app: capturedApp, statusServer, loader, stores, manager, env, logs };
 }
+
+test('demo status serves synthetic data without live configuration, stores, or diagnostics', async () => {
+  const { app } = await startStatusServer({}, { demoMode: true });
+  const health = await dispatch(app, { url: '/health' });
+  assert.equal(health.status, 200, health.text);
+  assert.equal(health.body.name, 'ChimpGPT Demo');
+  assert.ok(health.body.stats.messageCount > 0);
+  const version = await dispatch(app, { url: '/version' });
+  assert.equal(version.body.environment, 'demo');
+  const results = await dispatch(app, { url: '/function-results', headers: authHeader });
+  assert.equal(results.status, 200, results.text);
+  assert.ok(results.body.weather.length > 0);
+  const detailed = await dispatch(app, { url: '/health/detailed', headers: authHeader });
+  assert.equal(detailed.status, 404, detailed.text);
+  const reset = await dispatch(app, { method: 'POST', url: '/reset-stats', headers: authHeader });
+  assert.equal(reset.status, 405, reset.text);
+});
 
 test('statusServer keeps the shared requireOwnerToken export', async () => {
   const ctx = await startStatusServer();

@@ -32,9 +32,11 @@ function getBotVersion() {
 /**
  * Get detailed version information about the bot and its environment
  *
+ * @param {Object} [options]
+ * @param {boolean} [options.demoMode=false] Skip live model configuration
  * @returns {Object} Detailed version information
  */
-function getDetailedVersionInfo() {
+function getDetailedVersionInfo({ demoMode = false } = {}) {
   const botVersion = getBotVersion();
 
   // Get package.json information
@@ -48,12 +50,13 @@ function getDetailedVersionInfo() {
 
   // Get OpenAI model information
   let aiModel = 'unknown';
-  try {
-    // Import and call getOpenAIModel directly for robustness
-    const { getOpenAIModel } = require('../services/openaiConfig');
-    aiModel = getOpenAIModel();
-  } catch (err) {
-    // Ignore errors
+  if (!demoMode) {
+    try {
+      const { getOpenAIModel } = require('../services/openaiConfig');
+      aiModel = getOpenAIModel();
+    } catch (err) {
+      // Ignore errors
+    }
   }
 
   return {
@@ -66,7 +69,7 @@ function getDetailedVersionInfo() {
     platform: `${os.platform()} ${os.release()}`,
     uptime: process.uptime(),
     memory: process.memoryUsage().rss,
-    environment: process.env.NODE_ENV || 'development',
+    environment: demoMode ? 'demo' : process.env.NODE_ENV || 'development',
     timestamp: new Date().toISOString(),
   };
 }

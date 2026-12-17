@@ -20,18 +20,6 @@
 
 require('dotenv').config();
 
-// Validate environment variables early in the startup process
-const { validateEnvironmentVariables } = require('../utils/securityUtils');
-
-let validatedEnv;
-try {
-  validatedEnv = validateEnvironmentVariables();
-  console.info('✅ Environment variables validated successfully'); // logger not yet initialised here
-} catch (error) {
-  console.error('❌ Environment validation failed:', error.message);
-  process.exit(1);
-}
-
 const fs = require('fs');
 const path = require('path');
 const { createLogger } = require('./logger');
@@ -44,11 +32,10 @@ const runConfig = parseRunMode();
 // Configure logger based on run mode
 const logger = createLogger('combined', { level: runConfig.logLevel });
 
-// Import the Discord bot
-const bot = require('./chimpGPT');
-
-// Import the status server
-const { initStatusServer } = require('../web/statusServer');
+let bot;
+let statusServer;
+let statusStartup;
+let stopping = false;
 
 /**
  * Ensure required directories exist
@@ -81,65 +68,110 @@ function ensureDirectories() {
  */
 async function startCombinedApp() {
   try {
-    // Ensure required directories exist
-    ensureDirectories();
-
     logger.info(`Starting ChimpGPT in ${runConfig.mode} mode`);
+
+    if (runConfig.enableTests) {
+      const { spawnSync } = require('node:child_process');
+      const result = spawnSync(
+        process.execPath,
+        [path.join(__dirname, '../../tests/regressionRunner.js')],
+        {
+          stdio: 'inherit',
+          // The regression runner supplies its own dummy configuration. Do not
+          // forward .env values, provider keys, or runtime preload options to it.
+          env: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR },
+        }
+      );
+      if (result.error) throw result.error;
+      process.exitCode = result.status ?? 1;
+      return;
+    }
+
+    if (!runConfig.demoMode) {
+      require('../utils/securityUtils').validateEnvironmentVariables();
+      ensureDirectories();
+    }
+
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+      process.on(signal, () => shutdown(signal));
+    }
+    process.on('uncaughtException', error => shutdown('crash', error));
+    process.on('unhandledRejection', reason =>
+      shutdown('unhandledRejection', new Error(String(reason)))
+    );
 
     // Start components based on configuration
     if (runConfig.enableStatusServer) {
       logger.info('Starting status server...');
-      await initStatusServer({
-        demoMode: runConfig.demoMode,
-      });
+      statusServer = require('../web/statusServer');
+      statusStartup = statusServer.initStatusServer({ demoMode: runConfig.demoMode });
+      await statusStartup;
       logger.info('Status server started successfully');
     }
 
-    if (runConfig.enableDiscordBot) {
+    if (runConfig.enableDiscordBot && !stopping) {
       logger.info('Starting Discord bot...');
+      bot = require('./chimpGPT');
       await bot.startBot();
       logger.info('Discord bot started successfully');
     }
 
-    if (runConfig.enableTests) {
-      logger.info('Running in test mode - executing test suite');
-      const runTests = require('../../tests/unit/testRunner');
-      await runTests();
-    }
-
-    logger.info('ChimpGPT startup complete');
+    if (!stopping) logger.info('ChimpGPT startup complete');
   } catch (error) {
-    logger.error({ error }, 'Failed to start application');
-    process.exit(1);
+    await shutdown('startupError', error);
   }
 }
 
-// Handle graceful shutdown with dying gasp
-async function shutdown(reason) {
+// This entry point alone owns process exit. Imported components only clean up.
+async function shutdown(reason, cause) {
+  if (stopping) return;
+  stopping = true;
+  let exitCode = cause ? 1 : 0;
   logger.info({ reason }, 'Shutting down gracefully...');
-  try {
-    const coordinator = require('../utils/startupMessageCoordinator');
-    await coordinator.dyingGasp(reason);
-  } catch (_) {}
-  process.exit(0);
+  if (cause) logger.error({ error: cause }, 'Application error');
+  const timeout = setTimeout(() => {
+    logger.fatal('Forced exit due to shutdown timeout');
+    process.exit(1);
+  }, 10000);
+
+  if (bot) {
+    let noticeTimeout;
+    try {
+      // The monitoring message must be sent before destroying Discord.
+      // Do not let a stalled Discord edit consume the entire shutdown budget.
+      await Promise.race([
+        require('../utils/startupMessageCoordinator').dyingGasp(reason, cause),
+        new Promise(resolve => {
+          noticeTimeout = setTimeout(resolve, 2000);
+        }),
+      ]);
+    } catch (error) {
+      logger.warn({ error }, 'Could not update shutdown notice');
+    } finally {
+      clearTimeout(noticeTimeout);
+    }
+    try {
+      await bot.shutdownGracefully(reason, cause);
+    } catch (error) {
+      logger.error({ error }, 'Bot cleanup failed');
+      exitCode = 1;
+    }
+  }
+
+  if (statusStartup) {
+    try {
+      const instance = await statusStartup;
+      await statusServer.shutdownGracefully(instance, reason, cause);
+    } catch (error) {
+      logger.error({ error }, 'Status server startup or cleanup failed');
+      exitCode = 1;
+    }
+  }
+  clearTimeout(timeout);
+  process.exit(exitCode);
 }
 
-process.on('SIGINT', () => shutdown('SIGINT (Ctrl+C)'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('uncaughtException', async error => {
-  logger.error({ error }, 'Uncaught exception — shutting down');
-  try {
-    const coordinator = require('../utils/startupMessageCoordinator');
-    await coordinator.dyingGasp('crash', error);
-  } catch (_) {}
-  process.exit(1);
-});
-
-// Export validated environment for use by other modules
-module.exports = {
-  validatedEnv,
-  startCombinedApp,
-};
+module.exports = { startCombinedApp };
 
 // Start the application when run directly
 if (require.main === module) {

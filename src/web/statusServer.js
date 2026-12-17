@@ -74,22 +74,8 @@ if (require.main === module) {
 const express = require('express');
 const path = require('path');
 const { createLogger } = require('../core/logger');
-const { getDetailedVersionInfo, formatUptime } = require('../core/getBotVersion');
+const versionInfo = require('../core/getBotVersion');
 const logger = createLogger('status');
-const config = require('../core/configValidator');
-
-// Import stats storage
-const statsStorage = require('../core/statsStorage');
-
-// Import function results storage
-const functionResults = require('../core/functionResults');
-
-// Import performance history
-const performanceHistory = require('./performanceHistory');
-
-// Import malicious user manager
-const maliciousUserManager = require('../utils/maliciousUserManager');
-
 // Track server health status
 let serverHealthy = true;
 const lastError = null;
@@ -104,7 +90,7 @@ setInterval(() => {
   }
 
   serverHealthy = true;
-}, 30000); // Every 30 seconds
+}, 30000).unref(); // Every 30 seconds
 
 // Import test runners
 const { runCorsTests, runRateLimiterTests } = require('../utils/statusDiagnostics');
@@ -115,7 +101,7 @@ const { createRateLimiter } = require('../middleware/rateLimiter');
 // Shared dashboard owner auth (header-only X-Owner-Token, fails closed without a strong OWNER_TOKEN)
 const { requireOwnerToken, validateOwnerTokenConfig } = require('./middleware/ownerAuth');
 
-const stats = {
+const liveStats = {
   startTime: new Date(),
   messageCount: 0,
   apiCalls: {
@@ -143,6 +129,45 @@ const stats = {
   lastRestart: new Date(),
 };
 
+function demoDependencies() {
+  const { generateStatsData, generateFunctionResults } = require('../utils/demoDataGenerator');
+  const stats = generateStatsData();
+  const results = generateFunctionResults();
+  return {
+    config: { PORT: process.env.PORT, BOT_NAME: 'ChimpGPT Demo' },
+    stats,
+    statsStorage: { loadStats: () => stats },
+    functionResults: { getAllResults: () => results },
+    performanceHistory: {
+      addMetric: () => undefined, // Demo requests never persist history.
+      getHourlyData: () => [],
+      getDailyData: () => [],
+      getRecentMetrics: () => [],
+    },
+    versionInfo: {
+      ...versionInfo,
+      getDetailedVersionInfo: () => versionInfo.getDetailedVersionInfo({ demoMode: true }),
+    },
+    getConversationStorageStatus: () => ({ mode: 'demo' }),
+    requireOwnerToken: (_req, res) => res.sendStatus(404), // Live provider diagnostics are disabled.
+  };
+}
+
+function liveDependencies() {
+  return {
+    config: require('../core/configValidator'),
+    stats: liveStats,
+    statsStorage: require('../core/statsStorage'),
+    functionResults: require('../core/functionResults'),
+    performanceHistory: require('./performanceHistory'),
+    maliciousUserManager: require('../utils/maliciousUserManager'),
+    versionInfo,
+    getConversationStorageStatus: require('../conversation/conversationManagerSelector')
+      .getConversationStorageStatus,
+    requireOwnerToken,
+  };
+}
+
 /**
  * Initialize the status server
  *
@@ -162,6 +187,8 @@ const stats = {
 function initStatusServer(options = {}) {
   // Extract options with defaults
   const { demoMode = false } = options;
+  const dependencies = demoMode ? demoDependencies() : liveDependencies();
+  const { config, stats, statsStorage, performanceHistory } = dependencies;
 
   return new Promise((resolve, reject) => {
     const app = express();
@@ -177,12 +204,12 @@ function initStatusServer(options = {}) {
       );
     }
 
-    // If demo mode is enabled, import the demo data generator
     if (demoMode) {
       logger.info('Starting status server in DEMO MODE');
-      const { initDemoMode } = require('../utils/demoDataGenerator');
-      // Initialize demo mode with mock data
-      initDemoMode(stats, functionResults);
+      app.use((req, res, next) => {
+        if (req.method === 'GET' || req.method === 'HEAD') return next();
+        return res.sendStatus(405);
+      });
     }
 
     // Create rate limiter for the status page
@@ -328,7 +355,7 @@ function initStatusServer(options = {}) {
     const portStartup = config.PORT || 3001;
 
     // Get version info
-    const initialVersionInfo = getDetailedVersionInfo();
+    const initialVersionInfo = dependencies.versionInfo.getDetailedVersionInfo();
 
     logger.info(
       {
@@ -406,29 +433,17 @@ function initStatusServer(options = {}) {
 
     // ─── Route Modules ───────────────────────────────────────────────────────────
     const routeDeps = {
-      stats,
-      statsStorage,
-      functionResults,
-      performanceHistory,
-      maliciousUserManager,
+      ...dependencies,
       serverState: { healthy: serverHealthy, lastError },
-      // Consumed by healthRoutes (/health/detailed). Other route modules import the same shared
-      // middleware directly and ignore this dependency.
-      requireOwnerToken,
-      versionInfo: {
-        getDetailedVersionInfo,
-        formatUptime,
-      },
-      getConversationStorageStatus: require('../conversation/conversationManagerSelector')
-        .getConversationStorageStatus,
-      config,
     };
 
     app.use('/', require('./routes/healthRoutes').createRouter(routeDeps));
     app.use('/', require('./routes/performanceRoutes').createRouter(routeDeps));
-    app.use('/', require('./routes/adminRoutes').createRouter(routeDeps));
-    app.use('/', require('./routes/discoveryRoutes').createRouter(routeDeps));
-    app.use('/', require('./routes/deletedMessagesRoutes').createRouter(routeDeps));
+    if (!demoMode) {
+      app.use('/', require('./routes/adminRoutes').createRouter(routeDeps));
+      app.use('/', require('./routes/discoveryRoutes').createRouter(routeDeps));
+      app.use('/', require('./routes/deletedMessagesRoutes').createRouter(routeDeps));
+    }
     // ─────────────────────────────────────────────────────────────────────────────
     // Check if this is a secondary deployment
     const _isSecondaryDeployment = process.env.SECONDARY_DEPLOYMENT === 'true';
@@ -450,8 +465,13 @@ function initStatusServer(options = {}) {
         }
 
         // Start the server
-        const server = app.listen(portNumber, async () => {
+        const server = demoMode ? app.listen(portNumber, '127.0.0.1') : app.listen(portNumber);
+        server.once('listening', async () => {
           logger.info(`Status server running on port ${portNumber}`);
+          if (demoMode) {
+            resolve({ server, port: portNumber });
+            return;
+          }
           logger.info(`Status page available at http://localhost:${portNumber}`);
           logger.info(`For remote access: http://${hostname}:${portNumber}`);
 
@@ -498,7 +518,7 @@ function initStatusServer(options = {}) {
           process.env.ACTUAL_STATUS_PORT = String(portNumber);
 
           // Resolve the promise with the server instance
-          resolve({ server, port: portNumber });
+          resolve({ server, port: portNumber, performanceHistory });
         });
 
         // Handle server errors
@@ -590,19 +610,17 @@ async function shutdownGracefully(serverInstance, signal, error) {
       exitCode = 1;
     }
 
-    // Set a timeout to force exit if graceful shutdown takes too long
-    const forceExitTimeout = setTimeout(() => {
-      logger.fatal('Forced exit due to status server shutdown timeout');
-      process.exit(exitCode || 1);
-    }, 5000); // 5 seconds timeout
-
-    // Clear the timeout if we exit normally
-    forceExitTimeout.unref();
+    if (require.main === module) {
+      setTimeout(() => {
+        logger.fatal('Forced exit due to status server shutdown timeout');
+        process.exit(1);
+      }, 5000).unref();
+    }
 
     // Shutdown performance history
     try {
       logger.info('Shutting down performance history');
-      await performanceHistory.shutdown();
+      await serverInstance?.performanceHistory?.shutdown();
     } catch (historyError) {
       logger.error({ error: historyError }, 'Error shutting down performance history');
     }

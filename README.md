@@ -10,7 +10,6 @@ Natural-language conversation is handled in eligible configured guild channels. 
 
 - Node.js 20.18.1 or newer
 - Discord bot token, OpenAI API key, and one or more allowed channel IDs
-- `jq` is needed by the `npm start` prestart security check
 - `CLIENT_ID` is optional for basic startup, but needed for slash-command registration
 
 ```bash
@@ -40,7 +39,11 @@ npm run test:comprehensive
 npm run format:check
 ```
 
-`npm start` runs the package's prestart security check before starting the app. That check uses `jq`. See [testing notes](docs/TESTING.md) for runner scope and provider-test cautions.
+`npm start` runs `npm audit --audit-level=high` before starting the app, matching the CI audit threshold. High or critical findings, or an audit command failure (for example, an unreachable registry), block startup. Lower-severity findings are reported but do not block startup. This check does not change dependencies and does not require `jq`.
+
+To preview the dashboard with generated, in-memory data, run `node src/core/combined.js --mode demo` (or `--demo`). It listens on `127.0.0.1` (default port `3001`, configurable with `PORT`), starts no Discord bot, and requires no Discord or provider credentials. Live diagnostics and write endpoints are disabled. Existing owner-auth requirements still apply to owner-only views of demo data.
+
+To run the regression suites without starting either service, run `node src/core/combined.js --mode test`. Demo and test modes ignore `--bot-only` and `--status-only`; test mode takes precedence over `--demo`. Use these direct commands for offline use: npm's prestart hook still runs when invoked via `npm start`. See [testing notes](docs/TESTING.md) for runner scope and provider-test cautions.
 
 ## Documentation map
 
