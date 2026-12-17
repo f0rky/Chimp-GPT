@@ -20,7 +20,7 @@ cp .env.example .env
 npm start
 ```
 
-`npm start` runs `prestart`, which invokes `npm run security:check` and requires `jq`, then starts the app in Node watch mode. Production process management is environment-specific: inspect the configured deployment and identify the intended application by name/configuration before restarting it. Do not use a copied numeric process ID from another host or environment.
+`npm start` runs `prestart`, which invokes `npm run security:check` (`npm audit --audit-level=high`), before starting the app in Node watch mode. High or critical advisories or registry/audit errors block startup; lower-severity advisories are reported without blocking. This gate applies to `npm start`, not to launchers that call Node directly. Production process management is environment-specific: inspect the configured deployment and identify the intended application by name/configuration before restarting it. Do not use a copied numeric process ID from another host or environment.
 
 For Docker, see [Docker deployment](DOCKER_DEPLOYMENT.md).
 

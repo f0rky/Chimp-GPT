@@ -2,6 +2,7 @@
 
 - `npm test`: `tests/unit/testRunner.js` followed by `npm run test:regression`.
 - `npm run test:regression`: `tests/regressionRunner.js`.
+- `node src/core/combined.js --mode test`: runs the regression runner only (not the legacy or provider integration suites), with fixture configuration and no bot or status server. The command reports the regression runner's exit status.
 - `npm run test:comprehensive`: `tests/comprehensiveTestRunner.js`.
 - `npm run lint`: ESLint.
 - `npm run format:check`: Prettier check.

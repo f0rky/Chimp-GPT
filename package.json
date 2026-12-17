@@ -23,7 +23,7 @@
     "security:audit": "npm audit --audit-level moderate",
     "security:fix": "npm audit fix",
     "security:fix-force": "npm audit fix --force",
-    "security:check": "npm audit --json | jq '.metadata.vulnerabilities.total'",
+    "security:check": "npm audit --audit-level=high",
     "security:auto": "node scripts/security-check.js",
     "prestart": "npm run security:check && echo 'Starting the app...'",
     "start": "node --watch src/core/combined.js",

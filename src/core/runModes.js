@@ -75,21 +75,20 @@ function parseRunMode() {
     }
   }
 
-  // Check for specific flags that override the mode config
+  // Test and demo must never enable the live bot through component overrides.
+  if (runMode !== RUN_MODES.TEST && args.includes('--demo')) runMode = RUN_MODES.DEMO;
+
   const config = { ...MODE_CONFIGS[runMode] };
 
-  if (args.includes('--status-only')) {
-    config.enableDiscordBot = false;
-    config.enableStatusServer = true;
-  }
-
-  if (args.includes('--bot-only')) {
-    config.enableDiscordBot = true;
-    config.enableStatusServer = false;
-  }
-
-  if (args.includes('--demo')) {
-    config.demoMode = true;
+  if (runMode !== RUN_MODES.TEST && runMode !== RUN_MODES.DEMO) {
+    if (args.includes('--status-only')) {
+      config.enableDiscordBot = false;
+      config.enableStatusServer = true;
+    }
+    if (args.includes('--bot-only')) {
+      config.enableDiscordBot = true;
+      config.enableStatusServer = false;
+    }
   }
 
   if (args.includes('--debug')) {

@@ -10,9 +10,6 @@
  * @version 1.0.0
  */
 
-const { createLogger } = require('../core/logger');
-const logger = createLogger('demoData');
-
 // Sample data for generating realistic mock responses
 const SAMPLE_DATA = {
   locations: [
@@ -280,103 +277,8 @@ function generateStatsData() {
   };
 }
 
-/**
- * Initialize demo mode with mock data
- * @param {Object} stats - Stats object to populate with mock data
- * @param {Object} functionResults - Function results object to populate with mock data
- */
-function initDemoMode(stats, functionResults) {
-  logger.info('Initializing demo mode with mock data');
-
-  // Generate mock stats
-  const mockStats = generateStatsData();
-
-  // Copy mock stats to the real stats object
-  Object.assign(stats, mockStats);
-
-  // Set up periodic updates for demo mode
-  setInterval(() => {
-    // Increment message count
-    stats.messageCount += randomInt(1, 5);
-
-    // Randomly increment API calls
-    const apiTypes = Object.keys(stats.apiCalls);
-    const randomApi = randomItem(apiTypes);
-    stats.apiCalls[randomApi] += 1;
-
-    // Occasionally add an error
-    if (randomInt(1, 20) === 1) {
-      const errorTypes = Object.keys(stats.errors);
-      const randomError = randomItem(errorTypes);
-      stats.errors[randomError] += 1;
-    }
-
-    // Occasionally add a rate limit hit
-    if (randomInt(1, 50) === 1) {
-      stats.rateLimits.hit += 1;
-      stats.rateLimits.users.add(`User${randomInt(1, 20)}`);
-    }
-
-    logger.debug('Updated demo stats');
-  }, 5000);
-
-  // Generate mock function results and add them to the store
-  const mockResults = generateFunctionResults();
-
-  // Add mock function results
-  Object.keys(mockResults).forEach(type => {
-    mockResults[type].forEach(result => {
-      functionResults.storeResult(type, result.input, result.result, result.timestamp);
-    });
-  });
-
-  // Set up periodic additions of new function results
-  setInterval(() => {
-    const functionTypes = Object.keys(mockResults);
-    const randomType = randomItem(functionTypes);
-
-    let mockResult;
-    switch (randomType) {
-      case 'weather':
-        mockResult = {
-          input: { location: randomItem(SAMPLE_DATA.locations) },
-          result: generateWeatherData(),
-        };
-        break;
-      case 'quake':
-        mockResult = {
-          input: { serverFilter: '' },
-          result: generateQuakeData(),
-        };
-        break;
-      case 'wolfram':
-        mockResult = {
-          input: { query: randomItem(SAMPLE_DATA.wolframQueries) },
-          result: generateWolframData(),
-        };
-        break;
-      case 'dalle':
-        mockResult = {
-          input: { prompt: randomItem(SAMPLE_DATA.imagePrompts) },
-          result: generateImageData(),
-        };
-        break;
-      default:
-        logger.warn(`Unexpected function type: ${randomType}`);
-        return; // Skip this iteration if the type is unknown
-    }
-
-    if (mockResult) {
-      functionResults.storeResult(randomType, mockResult.input, mockResult.result);
-      logger.debug(`Added new mock ${randomType} result`);
-    }
-  }, 30000);
-
-  logger.info('Demo mode initialized successfully');
-}
-
 module.exports = {
-  initDemoMode,
+  generateFunctionResults,
   generateWeatherData,
   generateQuakeData,
   generateWolframData,

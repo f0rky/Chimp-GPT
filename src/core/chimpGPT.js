@@ -275,14 +275,13 @@ async function startBot() {
  *
  * This function handles the graceful shutdown of the bot, ensuring that
  * all connections are properly closed, pending operations are completed,
- * and resources are released before the process exits.
+ * and resources are released. The owning entry point handles process exit.
  *
  * @param {string} signal - The signal that triggered the shutdown
  * @param {Error} [error] - Optional error that caused the shutdown
  * @returns {Promise<void>}
  */
 async function shutdownGracefully(signal, error) {
-  let exitCode = 0;
   const shutdownStart = Date.now();
 
   try {
@@ -290,17 +289,7 @@ async function shutdownGracefully(signal, error) {
 
     if (error) {
       discordLogger.error({ error }, 'Shutdown triggered by error');
-      exitCode = 1;
     }
-
-    // Set a timeout to force exit if graceful shutdown takes too long
-    const forceExitTimeout = setTimeout(() => {
-      discordLogger.fatal('Forced exit due to shutdown timeout');
-      process.exit(exitCode || 1);
-    }, 10000); // 10 seconds timeout
-
-    // Clear the timeout if we exit normally
-    forceExitTimeout.unref();
 
     // 1. Execute plugin shutdown hooks
     try {
@@ -333,7 +322,7 @@ async function shutdownGracefully(signal, error) {
     // 4. Close Discord connection
     try {
       discordLogger.info('Destroying Discord client');
-      client.destroy();
+      await client.destroy();
       discordLogger.info('Discord client destroyed successfully');
     } catch (discordError) {
       discordLogger.error({ error: discordError }, 'Error destroying Discord client');
@@ -356,36 +345,39 @@ async function shutdownGracefully(signal, error) {
     // 8. Log successful shutdown
     const shutdownDuration = Date.now() - shutdownStart;
     discordLogger.info({ durationMs: shutdownDuration }, 'Graceful shutdown completed');
-
-    // Exit with appropriate code
-    process.exit(exitCode);
   } catch (shutdownError) {
     discordLogger.fatal({ error: shutdownError }, 'Fatal error during shutdown process');
-    process.exit(1);
+    throw shutdownError;
   }
 }
 
-// Register signal handlers for graceful shutdown
-process.on('SIGTERM', () => shutdownGracefully('SIGTERM'));
-process.on('SIGINT', () => shutdownGracefully('SIGINT'));
-process.on('SIGHUP', () => shutdownGracefully('SIGHUP'));
-
-// Discord connection event listeners removed - functionality has been moved to ClientEventHandler
-
-// Handle uncaught exceptions and unhandled promise rejections
-process.on('uncaughtException', error => {
-  shutdownGracefully('uncaughtException', error);
-});
-
-process.on('unhandledRejection', reason => {
-  shutdownGracefully('unhandledRejection', new Error(`Unhandled promise rejection: ${reason}`));
-});
-
 // Start the bot if this file is run directly
 if (require.main === module) {
+  let stopping = false;
+  const shutdown = async (signal, error) => {
+    if (stopping) return;
+    stopping = true;
+    let exitCode = error ? 1 : 0;
+    const timeout = setTimeout(() => process.exit(1), 10000);
+    try {
+      await shutdownGracefully(signal, error);
+    } catch {
+      exitCode = 1;
+    }
+    clearTimeout(timeout);
+    process.exit(exitCode);
+  };
+
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+    process.on(signal, () => shutdown(signal));
+  }
+  process.on('uncaughtException', error => shutdown('uncaughtException', error));
+  process.on('unhandledRejection', reason =>
+    shutdown('unhandledRejection', new Error(String(reason)))
+  );
   startBot().catch(error => {
     discordLogger.error({ error }, 'Failed to start bot');
-    shutdownGracefully('startupError', error);
+    return shutdown('startupError', error);
   });
 }
 
