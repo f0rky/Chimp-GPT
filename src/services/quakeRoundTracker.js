@@ -9,8 +9,9 @@ function createRoundTracker({ now = Date.now } = {}) {
     servers = new Map(),
     pending = new Map();
   function prune() {
-    for (const [k, r] of results) if (now() - r.retainedAt >= RETENTION_MS) results.delete(k);
-    for (const [k, s] of servers) if (now() - s.lastSeen >= RETENTION_MS) servers.delete(k);
+    const time = now();
+    for (const [k, r] of results) if (time - r.retainedAt >= RETENTION_MS) results.delete(k);
+    for (const [k, s] of servers) if (time - s.lastSeen >= RETENTION_MS) servers.delete(k);
     while (results.size > 2048) results.delete(results.keys().next().value);
     while (servers.size > 64) servers.delete(servers.keys().next().value);
   }
@@ -143,7 +144,6 @@ function createRoundTracker({ now = Date.now } = {}) {
         pending.delete(address);
       }
     }
-    prune();
     return {
       ...snapshot,
       results: retained(address),
