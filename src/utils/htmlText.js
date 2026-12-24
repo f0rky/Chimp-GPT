@@ -1,39 +1,49 @@
-/**
- * Plain-text extraction for untrusted HTML-like input.
- *
- * These callers produce text for Discord or external APIs; they do not render
- * HTML. Use Cheerio's parser rather than regexes so malformed markup is
- * consistently interpreted before tags or unsafe element contents are removed.
- */
-const cheerio = require('cheerio');
+/** Plain-text extraction using the same HTML5 fragment model as Cheerio. */
+const { parseFragment } = require('../vendor/html-parser/parse5.min');
 
-const NON_CONTENT_ELEMENTS = ['script', 'style', 'template', 'noscript'];
+const DEFAULT_HTML_BYTES = 500 * 1024;
+const NON_CONTENT_ELEMENTS = new Set(['script', 'style', 'template', 'noscript']);
 
-function loadFragment(input) {
-  return cheerio.load(String(input ?? ''), { decodeEntities: false }, false);
+function parseHtmlFragment(html, maxBytes) {
+  return Buffer.byteLength(html, 'utf8') <= maxBytes ? parseFragment(html) : null;
 }
 
-/**
- * Convert HTML-like input to plain text.
- *
- * @param {string} input Untrusted HTML-like input.
- * @param {object} [options]
- * @param {boolean} [options.dropNonContent=false] Remove non-content elements
- *   and their contents instead of preserving their text.
- * @returns {string} Parsed plain text with no markup or attributes.
- */
-function htmlToPlainText(input, { dropNonContent = false } = {}) {
-  const $ = loadFragment(input);
-
-  if (dropNonContent) {
-    $(NON_CONTENT_ELEMENTS.join(',')).remove();
+// Cheerio's adapter exposed template contents as children. Keep that behavior
+// without recursively walking untrusted document depth.
+function* walkFragment(root, { dropNonContent = false } = {}) {
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop();
+    if (dropNonContent && NON_CONTENT_ELEMENTS.has(node.tagName)) continue;
+    yield node;
+    const children = (node.content || node).childNodes;
+    if (children) {
+      for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+    }
   }
+}
 
-  return $.root().text();
+function fragmentText(root, options) {
+  const chunks = [];
+  for (const node of walkFragment(root, options)) {
+    if (node.nodeName === '#text') chunks.push(node.value);
+  }
+  return chunks.join('');
+}
+
+/** Convert HTML-like input to plain text, not to safe HTML. */
+function htmlToPlainText(input, options) {
+  const html = String(input ?? '');
+  if (Buffer.byteLength(html, 'utf8') > DEFAULT_HTML_BYTES) return '';
+  // Skip the parser only for ordinary text that it would return unchanged.
+  if (!/[<&\r\0]/.test(html) && html.isWellFormed()) return html;
+  return fragmentText(parseFragment(html), options);
 }
 
 module.exports = {
-  NON_CONTENT_ELEMENTS,
+  DEFAULT_HTML_BYTES,
+  parseHtmlFragment,
+  walkFragment,
+  fragmentText,
   htmlToPlainText,
-  loadFragment,
 };

@@ -8,7 +8,12 @@
 const axios = require('axios');
 const { createLogger } = require('../core/logger');
 const retryWithBreaker = require('../utils/retryWithBreaker');
-const { loadFragment, NON_CONTENT_ELEMENTS } = require('../utils/htmlText');
+const {
+  DEFAULT_HTML_BYTES,
+  parseHtmlFragment,
+  walkFragment,
+  fragmentText,
+} = require('../utils/htmlText');
 
 const logger = createLogger('webFetch');
 
@@ -33,7 +38,7 @@ const FETCH_BREAKER_CONFIG = {
 async function fetchWebContent(url, options = {}) {
   const {
     userAgent = 'ChimpGPT-Bot/2.0 (Educational/Research Purpose)',
-    maxSize = 500 * 1024, // 500KB
+    maxSize = DEFAULT_HTML_BYTES,
     parseHtml = true,
     allowedDomains = [],
   } = options;
@@ -92,7 +97,7 @@ async function fetchWebContent(url, options = {}) {
 
       // Parse HTML content if enabled and content is HTML
       if (parseHtml && contentType.includes('text/html')) {
-        parsedContent = await parseHtmlContent(content);
+        parsedContent = await parseHtmlContent(content, maxSize);
       } else if (contentType.includes('text/plain')) {
         parsedContent.text = content;
         parsedContent.markdown = content;
@@ -152,11 +157,6 @@ async function fetchWebContent(url, options = {}) {
   return await retryWithBreaker(fetchFunction, FETCH_BREAKER_CONFIG);
 }
 
-/**
- * Parse HTML content to extract useful information
- * @param {string} html - HTML content
- * @returns {Promise<Object>} Parsed content
- */
 function toAbsoluteHttpUrl(value) {
   if (!value) return null;
 
@@ -168,7 +168,54 @@ function toAbsoluteHttpUrl(value) {
   }
 }
 
-async function parseHtmlContent(html) {
+function attribute(node, name) {
+  // Match the previous adapter's last-write semantics for namespaced attributes.
+  return node.attrs.findLast(attr => attr.name === name)?.value;
+}
+
+function appendLink(node, links) {
+  const url = toAbsoluteHttpUrl(attribute(node, 'href'));
+  if (!url) return;
+  const text = fragmentText(node).trim();
+  if (text) links.push({ url, text });
+}
+
+function appendImage(node, images) {
+  const url = toAbsoluteHttpUrl(attribute(node, 'src'));
+  if (url) images.push({ url, alt: attribute(node, 'alt') || '' });
+}
+
+function collectHtmlMetadata(root, result) {
+  let sawTitle = false;
+  let sawDescription = false;
+  for (const node of walkFragment(root)) {
+    switch (node.tagName) {
+      case 'title':
+        if (!sawTitle) {
+          sawTitle = true;
+          result.title = fragmentText(node).trim() || null;
+        }
+        break;
+      case 'meta':
+        if (!sawDescription && attribute(node, 'name')?.toLowerCase() === 'description') {
+          sawDescription = true;
+          result.description = attribute(node, 'content')?.trim() || null;
+        }
+        break;
+      case 'a':
+        appendLink(node, result.links);
+        break;
+      case 'img':
+        appendImage(node, result.images);
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+/** Parse a bounded HTML fragment into plain text and document metadata. */
+async function parseHtmlContent(html, maxSize = DEFAULT_HTML_BYTES) {
   const result = {
     text: null,
     title: null,
@@ -179,39 +226,12 @@ async function parseHtmlContent(html) {
   };
 
   try {
-    const $ = loadFragment(html);
-    result.title = $('title').first().text().trim() || null;
-
-    const descriptionElement = $('meta')
-      .toArray()
-      .find(element => $(element).attr('name')?.toLowerCase() === 'description');
-    result.description = descriptionElement
-      ? $(descriptionElement).attr('content')?.trim() || null
-      : null;
-
-    $('a[href]').each((_, element) => {
-      const href = $(element).attr('href');
-      const url = typeof href === 'string' ? toAbsoluteHttpUrl(href) : null;
-      const text = $(element).text().trim();
-      if (typeof url === 'string' && text.length > 0) {
-        result.links.push({ url, text });
-      }
-    });
-
-    $('img[src]').each((_, element) => {
-      const src = $(element).attr('src');
-      const url = typeof src === 'string' ? toAbsoluteHttpUrl(src) : null;
-      if (typeof url === 'string') {
-        result.images.push({
-          url,
-          alt: $(element).attr('alt') || '',
-        });
-      }
-    });
+    const root = parseHtmlFragment(String(html ?? ''), maxSize);
+    if (!root) return { ...result, text: '', markdown: '' };
+    collectHtmlMetadata(root, result);
 
     // This output is plain text, so discard elements whose bodies are not user-visible content.
-    $(NON_CONTENT_ELEMENTS.join(',')).remove();
-    let textContent = $.root().text().replace(/\s+/g, ' ').trim();
+    let textContent = fragmentText(root, { dropNonContent: true }).replace(/\s+/g, ' ').trim();
 
     // Limit text content size
     if (textContent.length > 5000) {

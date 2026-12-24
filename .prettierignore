@@ -63,3 +63,4 @@ data/
 
 # Archive
 archive/
+src/vendor/html-parser/parse5.min.js
