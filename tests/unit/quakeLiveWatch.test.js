@@ -140,58 +140,91 @@ test('fresh unchanged snapshots refresh checked time while last-changed remains 
   await manager.stopAll();
 });
 
-test('stale, A2S-only, provider failure and cooldown preserve successful timestamp evidence', async () => {
+test('four empty A2S-only polls stay active with checked times, one timer and no archive work', async t => {
+  const f = fixture();
+  let now = 1_800_000_000_000;
+  const manager = createWatchManager({ ...f.clock, now: () => now });
+  t.after(() => manager.stopAll());
+  f.setSnapshot({
+    ...snapshot(),
+    state: 'warmup',
+    players: [],
+    matchGuid: null,
+    quality: { a2sOnly: true },
+  });
+  assert.equal(manager.start('basic', f).ok, true);
+  for (let i = 0; i < 4; i++) {
+    await f.clock.tick();
+    assert.ok(manager.status('basic'), 'limited data must not stop monitoring');
+    assert.equal(f.clock.queue.length, 1);
+    assert.equal(f.clock.queue[0].ms, 300000);
+    const card = (f.edits.at(-1) || f.sent[0]).embeds[0].toJSON();
+    assert.match(card.description, /Limited A2S data/);
+    now += 300000;
+  }
+  assert.equal(f.lookups(), 4);
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.edits.length, 3);
+  assert.equal(f.archive(), 0);
+  await manager.stopAll();
+  assert.equal(f.clock.queue.length, 0);
+});
+
+test('rich to A2S to rich recovery retains rich match ownership and resets transport failures', async t => {
   const f = fixture();
   let now = 1_800_000_000_000;
   let cooldownMs = 0;
   f.client.pollingPolicy = () => ({ enabled: true, minIntervalMs: 500, cooldownMs });
-  const manager = createWatchManager({
-    ...f.clock,
-    tracker: createRoundTracker({ now: () => 0 }),
-    now: () => now,
-  });
-  const description = payload => payload.embeds[0].toJSON().description;
-  let lastCard = null;
-  const preserved = () => {
-    const update = f.edits.findLast(payload => payload.embeds?.length);
-    if (update) lastCard = update;
-    assert.ok(lastCard, 'a timestamp-bearing card was published');
-    assert.match(lastCard.embeds[0].toJSON().footer.text, /Slipgate/);
+  const manager = createWatchManager({ ...f.clock, now: () => now });
+  t.after(() => manager.stopAll());
+  const originalSelect = f.client.selectServer;
+  const tick = async () => {
+    now += 60000;
+    await f.clock.tick();
   };
-  manager.start('evidence', f);
+  const latestFooter = () =>
+    (f.edits.findLast(p => p.embeds?.length) || f.sent[0]).embeds[0].toJSON().footer.text;
+  // Initial rich-data poll succeeds.
+  manager.start('recovery', f);
   await f.clock.tick();
-  now += 60_000;
-  f.setSnapshot({ ...snapshot(), stale: true, staleReason: 'cached fallback' });
-  await f.clock.tick();
-  preserved();
-  assert.match(f.edits.at(-1).embeds[0].toJSON().footer.text, /Stale snapshot/);
-  now += 60_000;
-  f.setSnapshot({ ...snapshot(), quality: { a2sOnly: true } });
-  await f.clock.tick();
-  preserved();
-  f.setSnapshot({ ...snapshot() });
-  now += 60_000;
-  await f.clock.tick();
-  lastCard = f.edits.at(-1);
-  assert.match(lastCard.embeds[0].toJSON().footer.text, /Slipgate/);
-  now += 60_000;
+  assert.match(latestFooter(), /Slipgate/);
+  // Provider failure preserves checked timestamp from last success.
   f.client.selectServer = async () => {
     throw Error('provider offline');
   };
+  await tick();
+  assert.match(latestFooter(), /Slipgate/);
+  // A2S-only snapshot succeeds, does not create a new card.
+  f.client.selectServer = originalSelect;
+  f.setSnapshot({
+    ...snapshot(),
+    quality: { a2sOnly: true },
+  });
+  await tick();
+  assert.equal(f.sent.length, 1, 'A2S metadata must not create a new match card');
+  // A2S success reset the failure counter: two more provider failures still keep the watch alive.
+  f.client.selectServer = async () => {
+    throw Error('provider unavailable');
+  };
+  await tick();
+  await tick();
+  assert.ok(manager.status('recovery'), 'A2S success reset the previous transport failure');
+  // Rich data recovery works after provider returns.
+  f.client.selectServer = originalSelect;
+  f.setSnapshot({ ...snapshot() });
+  now += 60_000;
   await f.clock.tick();
-  assert.match(lastCard.embeds[0].toJSON().footer.text, /Slipgate/);
-  f.client.selectServer = async () => snapshot();
+  assert.match(latestFooter(), /Slipgate/);
+  // Cooldown pause still works (preserved behavior).
   now += 60_000;
   cooldownMs = 90_000;
   await f.clock.tick();
-  assert.match(
-    f.edits.findLast(payload => payload.embeds?.length).embeds[0].toJSON().footer.text,
-    /Slipgate/
-  );
+  assert.match(f.edits.at(-1).content, /paused/);
+  assert.equal(f.clock.queue[0].ms, 90000);
   now += 120_000;
   cooldownMs = 0;
   await f.clock.tick();
-  assert.match(f.edits.at(-1).embeds[0].toJSON().footer.text, /Slipgate/);
+  assert.match(latestFooter(), /Slipgate/);
   await manager.stopAll();
   assert.equal(f.clock.queue.length, 0);
 });
