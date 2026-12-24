@@ -1,0 +1,14 @@
+{
+  "name": "chimp-gpt-html-parser-build",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild parser.mjs --bundle --platform=browser --format=cjs --target=node20.18 --minify --outfile=../../src/vendor/html-parser/parse5.min.js"
+  },
+  "dependencies": {
+    "parse5": "8.1.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

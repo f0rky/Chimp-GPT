@@ -46,3 +46,15 @@ jobs:
           name: security-audit-${{ github.sha }}
           path: security-audit.json
           if-no-files-found: error
+
+      # The runtime bundle is built on Node 22; the app still runs on Node 20.18.1.
+      - name: Verify bundled HTML parser
+        if: ${{ !cancelled() }}
+        run: |
+          npm --prefix tools/html-parser ci --ignore-scripts
+          npm --prefix tools/html-parser audit --audit-level=high
+          npm --prefix tools/html-parser audit --omit=dev --audit-level=high
+          npm --prefix tools/html-parser run build
+          git diff --exit-code -- src/vendor/html-parser/parse5.min.js
+          cmp tools/html-parser/node_modules/parse5/LICENSE src/vendor/html-parser/parse5.LICENSE
+          cmp tools/html-parser/node_modules/entities/LICENSE src/vendor/html-parser/entities.LICENSE
