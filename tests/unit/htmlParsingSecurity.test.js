@@ -61,6 +61,29 @@ test('oversized multibyte fragments fail closed without partial extraction', asy
   assert.equal((await parseHtmlContent('é', 2)).text, 'é');
 });
 
+test('foreign content, first empty metadata and nested templates preserve extraction', async () => {
+  const foreign = await parseHtmlContent(
+    '<svg><title>SVG</title><a href=https://example.com/plain ' +
+      'xlink:href=https://example.com/xlink><text>vector</text></a></svg>' +
+      '<math><mtext>Math &amp; text</mtext></math>'
+  );
+  assert.equal(foreign.title, 'SVG');
+  assert.equal(foreign.text, 'SVGvectorMath & text');
+  assert.deepEqual(foreign.links, [{ url: 'https://example.com/xlink', text: 'vector' }]);
+
+  const templates = await parseHtmlContent(
+    '<title> </title><title>later</title>' +
+      '<meta name=description content=" "><meta name=description content=later>' +
+      '<template><template><a href=https://example.com/deep>nested</a>' +
+      '<img src=https://example.com/p></template></template><p>Visible</p>'
+  );
+  assert.equal(templates.title, null);
+  assert.equal(templates.description, null);
+  assert.equal(templates.text, 'laterVisible');
+  assert.deepEqual(templates.links, [{ url: 'https://example.com/deep', text: 'nested' }]);
+  assert.deepEqual(templates.images, [{ url: 'https://example.com/p', alt: '' }]);
+});
+
 test('iterative text extraction accepts a deeply nested ordinary fragment', async () => {
   const depth = 10000;
   const html = '<div>'.repeat(depth) + 'leaf' + '</div>'.repeat(depth);

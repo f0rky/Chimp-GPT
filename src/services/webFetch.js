@@ -157,11 +157,6 @@ async function fetchWebContent(url, options = {}) {
   return await retryWithBreaker(fetchFunction, FETCH_BREAKER_CONFIG);
 }
 
-/**
- * Parse HTML content to extract useful information
- * @param {string} html - HTML content
- * @returns {Promise<Object>} Parsed content
- */
 function toAbsoluteHttpUrl(value) {
   if (!value) return null;
 
@@ -176,6 +171,18 @@ function toAbsoluteHttpUrl(value) {
 function attribute(node, name) {
   // Match the previous adapter's last-write semantics for namespaced attributes.
   return node.attrs.findLast(attr => attr.name === name)?.value;
+}
+
+function appendLink(node, links) {
+  const url = toAbsoluteHttpUrl(attribute(node, 'href'));
+  if (!url) return;
+  const text = fragmentText(node).trim();
+  if (text) links.push({ url, text });
+}
+
+function appendImage(node, images) {
+  const url = toAbsoluteHttpUrl(attribute(node, 'src'));
+  if (url) images.push({ url, alt: attribute(node, 'alt') || '' });
 }
 
 function collectHtmlMetadata(root, result) {
@@ -195,25 +202,19 @@ function collectHtmlMetadata(root, result) {
           result.description = attribute(node, 'content')?.trim() || null;
         }
         break;
-      case 'a': {
-        const url = toAbsoluteHttpUrl(attribute(node, 'href'));
-        if (url) {
-          const text = fragmentText(node).trim();
-          if (text) result.links.push({ url, text });
-        }
+      case 'a':
+        appendLink(node, result.links);
         break;
-      }
-      case 'img': {
-        const url = toAbsoluteHttpUrl(attribute(node, 'src'));
-        if (url) result.images.push({ url, alt: attribute(node, 'alt') || '' });
+      case 'img':
+        appendImage(node, result.images);
         break;
-      }
       default:
         break;
     }
   }
 }
 
+/** Parse a bounded HTML fragment into plain text and document metadata. */
 async function parseHtmlContent(html, maxSize = DEFAULT_HTML_BYTES) {
   const result = {
     text: null,
