@@ -153,6 +153,8 @@ test('four empty A2S-only polls stay active with checked times, one timer and no
     quality: { a2sOnly: true },
   });
   assert.equal(manager.start('basic', f).ok, true);
+  const w = manager._watches.get('basic');
+  const checkedTimes = [];
   for (let i = 0; i < 4; i++) {
     await f.clock.tick();
     assert.ok(manager.status('basic'), 'limited data must not stop monitoring');
@@ -160,8 +162,12 @@ test('four empty A2S-only polls stay active with checked times, one timer and no
     assert.equal(f.clock.queue[0].ms, 300000);
     const card = (f.edits.at(-1) || f.sent[0]).embeds[0].toJSON();
     assert.match(card.description, /Limited A2S data/);
+    assert.equal(w.lastCheckedAt, now, 'checked time advances on every A2S poll');
+    assert.equal(w.lastChangedAt, null, 'no authoritative change from A2S-only data');
+    checkedTimes.push(w.lastCheckedAt);
     now += 300000;
   }
+  assert.equal(new Set(checkedTimes).size, 4, 'checked time advanced on each of the four polls');
   assert.equal(f.lookups(), 4);
   assert.equal(f.sent.length, 1);
   assert.equal(f.edits.length, 3);
@@ -178,6 +184,19 @@ test('rich to A2S to rich recovery retains rich match ownership and resets trans
   const manager = createWatchManager({ ...f.clock, now: () => now });
   t.after(() => manager.stopAll());
   const originalSelect = f.client.selectServer;
+  const originalGetServer = f.client.getServer;
+  const failTransport = msg => {
+    f.client.selectServer = async () => {
+      throw Error(msg);
+    };
+    f.client.getServer = async () => {
+      throw Error(msg);
+    };
+  };
+  const restoreTransport = () => {
+    f.client.selectServer = originalSelect;
+    f.client.getServer = originalGetServer;
+  };
   const tick = async () => {
     now += 60000;
     await f.clock.tick();
@@ -188,45 +207,92 @@ test('rich to A2S to rich recovery retains rich match ownership and resets trans
   manager.start('recovery', f);
   await f.clock.tick();
   assert.match(latestFooter(), /Slipgate/);
+  const w = manager._watches.get('recovery');
+  const richCheckedAt = w.lastCheckedAt;
+  const richChangedAt = w.lastChangedAt;
+  assert.equal(richCheckedAt, now, 'rich poll sets checked time');
+  assert.equal(richChangedAt, now, 'rich poll sets authoritative change time');
   // Provider failure preserves checked timestamp from last success.
-  f.client.selectServer = async () => {
-    throw Error('provider offline');
-  };
+  failTransport('provider offline');
   await tick();
   assert.match(latestFooter(), /Slipgate/);
+  assert.equal(w.lastCheckedAt, richCheckedAt, 'provider failure preserves checked time');
+  assert.equal(w.lastChangedAt, richChangedAt, 'provider failure preserves changed time');
   // A2S-only snapshot succeeds, does not create a new card.
-  f.client.selectServer = originalSelect;
+  restoreTransport();
   f.setSnapshot({
     ...snapshot(),
     quality: { a2sOnly: true },
   });
   await tick();
   assert.equal(f.sent.length, 1, 'A2S metadata must not create a new match card');
+  assert.ok(w.lastCheckedAt > richCheckedAt, 'A2S poll advances checked time');
+  assert.equal(w.lastChangedAt, richChangedAt, 'A2S poll does not advance authoritative change');
+  const a2sCheckedAt = w.lastCheckedAt;
   // A2S success reset the failure counter: two more provider failures still keep the watch alive.
-  f.client.selectServer = async () => {
-    throw Error('provider unavailable');
-  };
+  failTransport('provider unavailable');
   await tick();
   await tick();
   assert.ok(manager.status('recovery'), 'A2S success reset the previous transport failure');
+  assert.equal(w.lastCheckedAt, a2sCheckedAt, 'provider failures preserve A2S checked time');
+  assert.equal(w.lastChangedAt, richChangedAt, 'provider failures preserve changed time');
   // Rich data recovery works after provider returns.
-  f.client.selectServer = originalSelect;
+  restoreTransport();
   f.setSnapshot({ ...snapshot() });
   now += 60_000;
   await f.clock.tick();
   assert.match(latestFooter(), /Slipgate/);
+  assert.ok(w.lastCheckedAt > a2sCheckedAt, 'rich recovery advances checked time');
+  assert.equal(w.lastChangedAt, richChangedAt, 'unchanged rich data does not advance change time');
   // Cooldown pause still works (preserved behavior).
+  const preCooldownCheckedAt = w.lastCheckedAt;
   now += 60_000;
   cooldownMs = 90_000;
   await f.clock.tick();
   assert.match(f.edits.at(-1).content, /paused/);
   assert.equal(f.clock.queue[0].ms, 90000);
+  assert.equal(w.lastCheckedAt, preCooldownCheckedAt, 'cooldown does not advance checked time');
+  assert.ok(w.paused, 'watch is paused during cooldown');
   now += 120_000;
   cooldownMs = 0;
   await f.clock.tick();
   assert.match(latestFooter(), /Slipgate/);
+  assert.ok(w.lastCheckedAt > preCooldownCheckedAt, 'cooldown recovery advances checked time');
+  assert.ok(!w.paused, 'watch resumes after cooldown');
   await manager.stopAll();
   assert.equal(f.clock.queue.length, 0);
+});
+
+test('stale snapshots preserve last success timestamps and three consecutive failures stop the watch', async t => {
+  const f = fixture();
+  let now = 1_800_000_000_000;
+  const manager = createWatchManager({ ...f.clock, now: () => now });
+  t.after(() => manager.stopAll());
+  manager.start('stale-evidence', f);
+  await f.clock.tick();
+  const w = manager._watches.get('stale-evidence');
+  const richCheckedAt = w.lastCheckedAt;
+  const richChangedAt = w.lastChangedAt;
+  assert.equal(richCheckedAt, now, 'rich poll sets checked time');
+  assert.equal(richChangedAt, now, 'rich poll sets authoritative change time');
+  // Stale snapshot must not advance checked or changed timestamps.
+  now += 60_000;
+  f.setSnapshot({ ...snapshot(), stale: true, staleReason: 'cached fallback' });
+  await f.clock.tick();
+  assert.equal(w.lastCheckedAt, richCheckedAt, 'stale must not advance checked time');
+  assert.equal(w.lastChangedAt, richChangedAt, 'stale must not advance changed time');
+  assert.match(
+    (f.edits.findLast(p => p.embeds?.length) || f.sent[0]).embeds[0].toJSON().footer.text,
+    /Stale snapshot/,
+    'stale footer is labeled'
+  );
+  // Two more consecutive stale failures reach the three-failure termination bound.
+  now += 60_000;
+  await f.clock.tick();
+  now += 60_000;
+  await f.clock.tick();
+  assert.ok(!manager.status('stale-evidence'), 'three stale failures stop the watch');
+  assert.equal(f.clock.queue.length, 0, 'no timer survives termination');
 });
 
 test('stop during lookup prevents late sends and no timers survive; overlapping callback skipped', async () => {
